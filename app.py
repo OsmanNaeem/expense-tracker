@@ -1,38 +1,32 @@
 import streamlit as st
-import json
-import os
+from streamlit_gsheets import GSheetsConnection
+import pandas as pd
 from datetime import date
 
-# Page configuration for a clean mobile and desktop layout
+# Page configuration
 st.set_page_config(page_title="Expense Tracker", page_icon="💰", layout="centered")
 
-FILE_NAME = "expenses.json"
+# Connect to Google Sheets
+conn = st.connection("gsheets", type=GSheetsConnection)
 
-# --- 1. LOAD AND SAVE DATA FUNCTIONS ---
+# Load existing data from Google Sheet
 def load_expenses():
-    if os.path.exists(FILE_NAME):
-        with open(FILE_NAME, "r") as file:
-            return json.load(file)
-    return []
+    df = conn.read(ttl=0)
+    df = df.dropna(how="all")
+    return df
 
-def save_expenses(expenses):
-    with open(FILE_NAME, "w") as file:
-        json.dump(expenses, file, indent=4)
+df = load_expenses()
 
-# Load existing expenses
-expenses = load_expenses()
-
-# --- 2. APP HEADER & TOTAL SUMMARY CARD ---
+# --- APP HEADER & TOTAL CARD ---
 st.title("💰 Expense Tracker")
 st.caption("Keep track of your daily expenses easily")
 
-# Display total expenses at the top
-total_amount = sum(item["amount"] for item in expenses)
+total_amount = df["amount"].sum() if not df.empty else 0
 st.metric(label="📊 Total Expenses", value=f"Rs. {total_amount:,.0f}")
 
 st.divider()
 
-# --- 3. ADD EXPENSE SECTION ---
+# --- ADD EXPENSE SECTION ---
 st.subheader("➕ Add New Expense")
 
 with st.form("expense_form", clear_on_submit=True):
@@ -50,30 +44,29 @@ with st.form("expense_form", clear_on_submit=True):
     submitted = st.form_submit_button("✅ Save Expense", use_container_width=True, type="primary")
 
     if submitted:
-        new_expense = {
+        new_row = pd.DataFrame([{
             "category": category,
             "amount": amount,
             "date": str(exp_date)
-        }
-        expenses.append(new_expense)
-        save_expenses(expenses)
-        st.success(f"{category} expense of Rs. {amount:,.0f} added successfully!")
+        }])
+        updated_df = pd.concat([df, new_row], ignore_index=True)
+        conn.update(data=updated_df)
+        st.success(f"{category} expense of Rs. {amount:,.0f} saved permanently!")
         st.rerun()
 
 st.divider()
 
-# --- 4. VIEW EXPENSES SECTION ---
+# --- VIEW EXPENSES SECTION ---
 st.subheader("📋 All Expenses")
 
-if len(expenses) == 0:
+if df.empty:
     st.info("No expenses found! Add a new expense above to get started.")
 else:
-    # Show the most recent expense at the top
-    for index, exp in enumerate(reversed(expenses)):
+    for index, row in df.iloc[::-1].iterrows():
         with st.container(border=True):
             c1, c2 = st.columns([3, 1])
             with c1:
-                st.markdown(f"**{exp['category']}**")
-                st.caption(f"📅 {exp['date']}")
+                st.markdown(f"**{row['category']}**")
+                st.caption(f"📅 {row['date']}")
             with c2:
-                st.markdown(f"### Rs. {exp['amount']:,.0f}")
+                st.markdown(f"### Rs. {row['amount']:,.0f}")
