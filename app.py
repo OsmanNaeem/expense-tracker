@@ -50,7 +50,7 @@ with st.form("expense_form", clear_on_submit=True):
 
 st.divider()
 
-# --- VIEW EXPENSES SECTION ---
+# --- VIEW & DELETE EXPENSES SECTION ---
 st.subheader("📋 All Expenses")
 
 if not expenses:
@@ -58,9 +58,23 @@ if not expenses:
 else:
     for exp in expenses:
         with st.container(border=True):
-            c1, c2 = st.columns([3, 1])
+            c1, c2, c3 = st.columns([3, 1.5, 0.7])
             with c1:
                 st.markdown(f"**{exp['category']}**")
                 st.caption(f"📅 {exp['date']}")
             with c2:
-                st.markdown(f"### Rs. {exp['amount']:,.0f}")
+                st.markdown(f"#### Rs. {exp['amount']:,.0f}")
+            with c3:
+                # Single item delete button
+                if st.button("🗑️", key=f"del_{exp['id']}", help="Delete this expense"):
+                    supabase.table("expenses").delete().eq("id", exp["id"]).execute()
+                    st.rerun()
+
+    # --- RESET ALL DATA SECTION ---
+    st.divider()
+    with st.expander("⚙️ Danger Zone (Reset All Data)"):
+        st.warning("This will permanently delete all recorded expenses.")
+        if st.button("🚨 Reset All Expenses", use_container_width=True):
+            supabase.table("expenses").delete().neq("id", 0).execute()
+            st.success("All expenses have been cleared!")
+            st.rerun()
