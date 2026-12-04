@@ -1,27 +1,23 @@
 import streamlit as st
-from streamlit_gsheets import GSheetsConnection
-import pandas as pd
+from supabase import create_client
 from datetime import date
 
-# Page configuration
 st.set_page_config(page_title="Expense Tracker", page_icon="💰", layout="centered")
 
-# Connect to Google Sheets
-conn = st.connection("gsheets", type=GSheetsConnection)
+# Connect to Supabase
+url = st.secrets["SUPABASE_URL"]
+key = st.secrets["SUPABASE_KEY"]
+supabase = create_client(url, key)
 
-# Load existing data from Google Sheet
-def load_expenses():
-    df = conn.read(ttl=0)
-    df = df.dropna(how="all")
-    return df
+# Load expenses
+response = supabase.table("expenses").select("*").order("id", desc=True).execute()
+expenses = response.data
 
-df = load_expenses()
-
-# --- APP HEADER & TOTAL CARD ---
+# --- HEADER & TOTAL CARD ---
 st.title("💰 Expense Tracker")
 st.caption("Keep track of your daily expenses easily")
 
-total_amount = df["amount"].sum() if not df.empty else 0
+total_amount = sum(item["amount"] for item in expenses) if expenses else 0
 st.metric(label="📊 Total Expenses", value=f"Rs. {total_amount:,.0f}")
 
 st.divider()
@@ -44,14 +40,12 @@ with st.form("expense_form", clear_on_submit=True):
     submitted = st.form_submit_button("✅ Save Expense", use_container_width=True, type="primary")
 
     if submitted:
-        new_row = pd.DataFrame([{
+        supabase.table("expenses").insert({
             "category": category,
             "amount": amount,
             "date": str(exp_date)
-        }])
-        updated_df = pd.concat([df, new_row], ignore_index=True)
-        conn.update(data=updated_df)
-        st.success(f"{category} expense of Rs. {amount:,.0f} saved permanently!")
+        }).execute()
+        st.success(f"{category} expense of Rs. {amount:,.0f} saved!")
         st.rerun()
 
 st.divider()
@@ -59,14 +53,14 @@ st.divider()
 # --- VIEW EXPENSES SECTION ---
 st.subheader("📋 All Expenses")
 
-if df.empty:
+if not expenses:
     st.info("No expenses found! Add a new expense above to get started.")
 else:
-    for index, row in df.iloc[::-1].iterrows():
+    for exp in expenses:
         with st.container(border=True):
             c1, c2 = st.columns([3, 1])
             with c1:
-                st.markdown(f"**{row['category']}**")
-                st.caption(f"📅 {row['date']}")
+                st.markdown(f"**{exp['category']}**")
+                st.caption(f"📅 {exp['date']}")
             with c2:
-                st.markdown(f"### Rs. {row['amount']:,.0f}")
+                st.markdown(f"### Rs. {exp['amount']:,.0f}")
